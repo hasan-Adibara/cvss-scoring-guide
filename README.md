@@ -80,6 +80,51 @@ My scoring records carry: the full vector string (base, Threat, Environmental), 
 A single number without its vector, or a "risk score" that multiplies CVSS by an asset value in secret. A severity claim for a finding whose exploitability I have not reasoned about at all. The refusal matters because scores outlive context -- that 6.5 will be quoted in a management deck two years from now, and if the vector string is not attached, nobody will know it was an internal-only, credentialed, race-condition-dependent finding.
 
 CVSS tells you how bad a vulnerability is in the abstract. Your job is to answer the question the score cannot ask -- how bad it is here, today, for you -- and anyone who sorts by the number alone has outsourced their judgment to a calculator that has never seen their network.
+## The dialectic: the strongest defense, stated honestly
+
+The strongest scoring defense I have operated: CVSS v4.0 with environmental metrics actually set per asset,. Stated that way, the 9.8-scheduled-6.5-deferred failure cannot happen: the queue ranks by reachability, and the number is one input among four.
+
+The bypass evolution -- how the discipline decays, because scoring systems fail socially before they fail mathematically. Environmental scoring dies to the effort it demands: per-finding metrics are analyst time nobody budgets, so environments ship at defaults and the tier is decoration. Exploit-maturity joins die to feed latency: KEV lists the vuln after your sprint planned the patch, and the ordering was wrong exactly when it mattered. Thresholds die to the SLA game: once a 9.0 means fourteen days, findings arrive at 9.1 that a sober reading calls 7s -- inflation is rational under fixed SLAs, and the framework priced it rather than preventing it. The exploit-path note dies to scale: at forty findings per cycle, notes become copy-paste and the queue is back to the number. Where the discipline genuinely holds: on consistency. Even a mis-calibrated queue applying the same wrong weighting everywhere produces comparable decisions, and comparability is most of what triage needs. The number's real job is not truth -- it is stable, arguable ordering.
+
+## End-to-end trace: one finding, from advisory to ticket
+
+Follow one artifact: an advisory for a deserialization RCE in an internal Java service, scored and queued.
+
+1. Scan. The scanner emits a finding with base score 9.8 Critical (AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H).
+2. Context join. The analyst checks where the service runs -- internal network, authenticated clients only -- and EPSS shows 0.4 percentile, no KEV entry.
+3. Re-score. Environmental metrics applied: Modified AV becomes Adjacent, Modified PR becomes Low, and the score lands near 6.5.
+4. Escalation. Per policy, the analyst challenges the downgrade: can an unauthenticated host reach the service? One legacy client can. The scope flips back.
+5. Decision. The finding enters the queue ranked by argued score plus EPSS plus asset tier, ahead of two internet-facing 7.5s requiring user interaction.
+6. Verification. After remediation, the finding is re-scanned and closed with the re-scan attached.
+
+The audit lesson: the number never decided anything -- three of six hops were humans arguing with the number, and that argument is the control. Scoring frameworks that pretend the argument away produce queues that are precise and wrong.
+
+## Actor tiers: the same number, three consumers
+
+Script kiddie: sorts public exploit databases by CVSS and runs whatever tops the list. Defenders who patch by base score match this tier's targeting exactly -- patch-by-score works against kiddies and fails against everyone else.
+
+Organized intrusion set: selects by exploitability and access, ignoring score -- the 5.3 with a reliable chain beats the 9.8 with an impractical path. Defenders sorting by score meet this tier in the Medium middle of the queue, which is where dwell time lives.
+
+Advanced actor: is in the advisory before the score exists -- exploiting in the window between disclosure and KEV listing, while every dashboard stays clean. Any score is a rear-view number; the forward-looking signals are exploit-maturity telemetry and your attack-surface inventory.
+
+## Detection engineering artifact: a queue rule that argues back
+
+The control that survived my engagements best is a triage policy encoded as a query, in SPL, that flags every queue entry whose base score and exploitability disagree:
+
+```spl
+index=vulns sourcetype=tenable
+| lookup kev.csv cve OUTPUT is_kev
+| lookup epss.csv cve OUTPUT epss_score
+| eval tier=case(base_score>=9.0,"crit", base_score>=7.0,"high", 1=1,"med")
+| where tier="crit" AND epss_score < 0.01 AND isnull(is_kev)
+| stats count, values(asset) by cve, base_score
+```
+
+False-positive budget, argued honestly: this fires on every Critical with negligible exploitation probability -- 200 to 400 findings on a typical estate, not an alert volume but a report. That is deliberate: run it weekly, review as a batch, and each surfaced finding is either correctly Critical (document why) or over-scored (fix the score). After two quarters of that loop, my clients' Critical lists shrink by a third, and the shrinkage is itself the finding about their scoring practice. Cost: one analyst hour per week. The alternative -- defending every 9.8 with urgency -- costs more and defends a fiction.
+
+## What I would hunt next
+
+Three surfaces this topic implies. Score inflation patterns: I would diff reported base scores against my own computed scores across a vendor's catalog, because a vendor whose scores run consistently high is a feed problem disguised as a math problem. The environmental-default estate: every organization shipping CVSS environmental metrics at defaults while claiming environment-aware prioritization -- that gap is an audit finding in itself. And SSVC as a challenger: I would score the same ten findings with SSVC's decision tree alongside CVSS and hunt where the two orderings disagree, because the disagreements are where the framework assumptions become visible. The score is the visible half of triage; hunt the ordering decisions nobody wrote down.
 
 ---
 
