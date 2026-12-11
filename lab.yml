@@ -1,0 +1,52 @@
+# CVSS v4.0 scoring desk lab -- no network, no targets, ~10 minutes.
+# PURPOSE: give a triage team a repeatable drill for the vector discipline:
+# validate advisory vectors, join exploitation reality (KEV/EPSS), and
+# re-order a queue by the README's decision path. Runs fully offline.
+#
+# SETUP (no containers needed -- this is a scoring desk, not a target):
+#   1. python v5-poc\cvss-scoring-guide-poc.py        # validator + triage demo
+#   2. Download a local KEV snapshot once (or use the fixture below):
+#        curl -o kev.json https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+#   3. Run the drill against your own scanner export (CSV: cve,base_score):
+#        python - <<'PY'
+#        import csv, json
+#        kev = {v["cveID"] for v in json.load(open("kev.json"))["vulnerabilities"]}
+#        rows = list(csv.DictReader(open("scanner-export.csv")))
+#        kev_hits = [r for r in rows if r["cve"] in kev]
+#        rest = sorted((r for r in rows if r["cve"] not in kev),
+#                      key=lambda r: -float(r["base_score"]))
+#        for r in kev_hits + rest: print(r["cve"], r["base_score"])
+#        PY
+#   4. Compare the KEV-first ordering against the plain score sort and
+#      write down every finding whose position changed -- that delta is
+#      the triage meeting agenda.
+#
+# EMBEDDED FIXTURE (kev-fixture.json -- a two-entry slice shaped like the
+# real feed, for offline runs when the download is blocked):
+#
+# {
+#   "title": "Known Exploited Vulnerabilities Catalog (fixture slice)",
+#   "catalogVersion": "2026-01-05-0000",
+#   "vulnerabilities": [
+#     {
+#       "cveID": "CVE-2024-3400",
+#       "dateAdded": "2024-04-15",
+#       "knownRansomwareCampaignUse": "Known"
+#     },
+#     {
+#       "cveID": "CVE-2023-4966",
+#       "dateAdded": "2023-10-18",
+#       "knownRansomwareCampaignUse": "Known"
+#     }
+#   ]
+# }
+#
+# DRILL CHECKLIST (pass = all four):
+#   [ ] every advisory vector parsed in the lab validates structurally
+#       (metric names, value sets, group order) before any score is quoted
+#   [ ] Exploit Maturity U findings re-read as P per the README decision path
+#   [ ] KEV intersect re-orders the queue before any score-based sort
+#   [ ] each score carries its full vector + maturity date stamp in the
+#       queue record -- a bare number fails the drill
+#
+# ROLLBACK: nothing to roll back -- delete kev.json and the fixture to exit.
